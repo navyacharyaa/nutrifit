@@ -1,10 +1,19 @@
 import os
+import threading
 import numpy as np
-import tensorflow as tf
 from PIL import Image
 
+# The server only needs to run the model, so it uses the small LiteRT runtime:
+# full TensorFlow does not fit comfortably in a 512 MB Render instance.
+try:
+    from ai_edge_litert.interpreter import Interpreter
+except ImportError:
+    # Development machines that already have TensorFlow installed
+    import tensorflow as tf
+    Interpreter = tf.lite.Interpreter
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-MODEL_PATH = os.path.join(BASE_DIR, "food_classifier_food101.keras")
+MODEL_PATH = os.path.join(BASE_DIR, "food_classifier_food101.tflite")
 CLASSES_PATH = os.path.join(BASE_DIR, "food101_classes.txt")
 
 # Configurable Unknown / OOD Confidence Threshold
@@ -14,49 +23,24 @@ print("=" * 60)
 print("Loading NutriFit AI Model & Classes...")
 print("=" * 60)
 
-# Load model at startup
-model = None
-try:
-    if os.path.exists(MODEL_PATH):
-        model = tf.keras.models.load_model(MODEL_PATH, compile=False)
-        print(f"Model loaded successfully from {MODEL_PATH}")
-    else:
-        raise ValueError("Model file missing")
-except Exception as e:
-    print(f"Failed to load model on startup ({e}). Generating from weights...")
-    try:
-        from tensorflow.keras.applications import MobileNetV2
-        from tensorflow.keras.layers import Dense, GlobalAveragePooling2D, Dropout, BatchNormalization
-        from tensorflow.keras.models import Model
-        import model_weights
+# Load the model at startup. If this fails, let the server fail to start so the
+# real error shows up in the deploy logs.
+interpreter = Interpreter(model_path=MODEL_PATH, num_threads=1)
+interpreter.allocate_tensors()
+INPUT_DETAILS = interpreter.get_input_details()[0]
+OUTPUT_DETAILS = interpreter.get_output_details()[0]
+# An interpreter is not thread-safe, and Flask serves requests in threads.
+interpreter_lock = threading.Lock()
+print(f"Model loaded successfully from {MODEL_PATH}")
 
-        base_model = MobileNetV2(weights='imagenet', include_top=False, input_shape=(224, 224, 3))
-        base_model.trainable = False
 
-        x = base_model.output
-        x = GlobalAveragePooling2D()(x)
-        x = BatchNormalization()(x)
-        x = Dropout(0.5)(x)
-        d1 = Dense(256, activation='relu')
-        x = d1(x)
-        x = Dropout(0.5)(x)
-        d2 = Dense(101, activation='softmax')
-        predictions = d2(x)
+def run_model(img_batch):
+    """Returns the class probabilities for one preprocessed image batch."""
+    with interpreter_lock:
+        interpreter.set_tensor(INPUT_DETAILS["index"], img_batch)
+        interpreter.invoke()
+        return interpreter.get_tensor(OUTPUT_DETAILS["index"])[0]
 
-        model = Model(inputs=base_model.input, outputs=predictions)
-        
-        # Set weights
-        d1.set_weights([model_weights.dense1_k, model_weights.dense1_b])
-        d2.set_weights([model_weights.dense2_k, model_weights.dense2_b])
-        
-        # We don't even need to save it to disk, just keep it in memory
-        print("Model successfully generated from weights in RAM.")
-    except Exception as gen_e:
-        print("Failed to generate model from weights:", gen_e)
-
-if model is not None:
-    print("Model input shape:", model.input_shape)
-    print("Model output shape:", model.output_shape)
 
 FOOD_CLASSES = []
 if os.path.exists(CLASSES_PATH):
@@ -66,9 +50,9 @@ if os.path.exists(CLASSES_PATH):
 else:
     print("WARNING: Classes file not found at", CLASSES_PATH)
 
-if model is not None and len(FOOD_CLASSES) > 0:
-    if model.output_shape[-1] != len(FOOD_CLASSES):
-        print(f"CRITICAL WARNING: Model output classes ({model.output_shape[-1]}) mismatch with food_classes.txt ({len(FOOD_CLASSES)})")
+num_outputs = int(OUTPUT_DETAILS["shape"][-1])
+if FOOD_CLASSES and num_outputs != len(FOOD_CLASSES):
+    print(f"CRITICAL WARNING: Model output classes ({num_outputs}) mismatch with {CLASSES_PATH} ({len(FOOD_CLASSES)})")
 
 # ------------------------------------------------------------
 # NUTRITION DATABASE (per 100g approximate)
@@ -192,22 +176,8 @@ def predict_food(image_file):
     Applies single-pass normalization, OOD / Unknown food thresholding,
     top 3 predictions extraction, and nutrition lookup.
     """
-    global model, FOOD_CLASSES
-
-    # Reload model if loaded dynamically after training
-    if model is None and os.path.exists(MODEL_PATH):
-        try:
-            model = tf.keras.models.load_model(MODEL_PATH, compile=False)
-            print("Model dynamically loaded.")
-        except Exception as e:
-            print("Dynamic load failed:", e)
-
-    if len(FOOD_CLASSES) == 0 and os.path.exists(CLASSES_PATH):
-        with open(CLASSES_PATH, "r", encoding="utf-8") as f:
-            FOOD_CLASSES = [line.strip() for line in f if line.strip()]
-
-    if model is None or len(FOOD_CLASSES) == 0:
-        raise RuntimeError("AI Model or Food Classes are not available.")
+    if len(FOOD_CLASSES) == 0:
+        raise RuntimeError("Food Classes are not available.")
 
     # 1. Load & RGB conversion
     pil_img = Image.open(image_file).convert("RGB")
@@ -217,13 +187,13 @@ def predict_food(image_file):
     pil_img_resized = pil_img.resize((224, 224))
     img_array = np.array(pil_img_resized, dtype=np.float32)
 
-    # 3. Model inference: Note that the trained Keras model contains an internal
-    # normalization layer (x / 127.5 - 1.0). Therefore, pass raw float32 [0, 255]
-    # to avoid double normalization.
+    # 3. Scale pixels to [0, 1], matching how the model was trained
+    # (see build_and_train.py).
+    img_array /= 255.0
     img_batch = np.expand_dims(img_array, axis=0)
 
     # 4. Predict probabilities across 101 classes
-    predictions = model.predict(img_batch, verbose=0)[0]
+    predictions = run_model(img_batch)
 
     # 5. Top 3 predictions
     top_indices = np.argsort(predictions)[-3:][::-1]
