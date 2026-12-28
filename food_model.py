@@ -188,7 +188,7 @@ def predict_food(image_file):
     img_array = np.array(pil_img_resized, dtype=np.float32)
 
     # 3. Scale pixels to [0, 1], matching how the model was trained
-    # (see build_and_train.py).
+    # (see train_food101.py).
     img_array /= 255.0
     img_batch = np.expand_dims(img_array, axis=0)
 
