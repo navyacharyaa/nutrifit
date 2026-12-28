@@ -170,6 +170,20 @@ def format_food_name(food_str):
     return food_str.replace("_", " ").title()
 
 
+def lookup_nutrition(raw_class):
+    """Returns nutrition per 100g for a food class name."""
+    entry = NUTRITION_DB.get(
+        raw_class.lower(),
+        {"calories": 0, "protein": 0.0, "carbs": 0.0, "fat": 0.0}
+    )
+    return {
+        "calories": int(round(entry["calories"])),
+        "protein": round(float(entry["protein"]), 1),
+        "carbs": round(float(entry["carbs"]), 1),
+        "fat": round(float(entry["fat"]), 1)
+    }
+
+
 def predict_food(image_file):
     """
     Classifies a food image using the MobileNetV2 deep learning model.
@@ -211,12 +225,15 @@ def predict_food(image_file):
     for rank, idx in enumerate(top_indices, 1):
         raw_name = FOOD_CLASSES[idx] if idx < len(FOOD_CLASSES) else "Unknown"
         prob = float(predictions[idx])
+        # Per 100g, so the app can switch to this guess if the user picks it
+        guess_nutrition = lookup_nutrition(raw_name)
         top_predictions.append({
             "rank": rank,
             "food": format_food_name(raw_name),
             "raw_class": raw_name,
             "confidence": f"{prob * 100.0:.2f}%",
-            "probability": round(prob, 4)
+            "probability": round(prob, 4),
+            **guess_nutrition
         })
 
     # 8. Backend Debug Logging
@@ -248,11 +265,7 @@ def predict_food(image_file):
         }
 
     # 9. Nutrition per 100g lookup
-    food_key = predicted_food_raw.lower()
-    nutrition = NUTRITION_DB.get(
-        food_key,
-        {"calories": 0, "protein": 0.0, "carbs": 0.0, "fat": 0.0}
-    )
+    nutrition = lookup_nutrition(predicted_food_raw)
 
     formatted_name = format_food_name(predicted_food_raw)
 
@@ -262,10 +275,7 @@ def predict_food(image_file):
     return {
         "food": formatted_name,
         "confidence": f"{confidence_pct:.2f}%",
-        "calories": int(round(nutrition["calories"])),
-        "protein": round(float(nutrition["protein"]), 1),
-        "carbs": round(float(nutrition["carbs"]), 1),
-        "fat": round(float(nutrition["fat"]), 1),
+        **nutrition,
         "is_unknown": False,
         "top_predictions": top_predictions
     }
