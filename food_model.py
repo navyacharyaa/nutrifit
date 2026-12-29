@@ -21,7 +21,7 @@ CONFIDENCE_THRESHOLD = 0.40
 
 # Each photo is judged whole and zoomed in on the middle, and the results are
 # averaged. This helps when the food only fills part of a phone photo.
-VIEW_SCALES = (1.0, 0.8, 0.6)
+VIEW_SCALES = (1.0, 0.6)
 
 print("=" * 60)
 print("Loading NutriFit AI Model & Classes...")
@@ -273,7 +273,7 @@ def lookup_nutrition(raw_class):
 
 def predict_food(image_file):
     """
-    Classifies a food image using the MobileNetV2 deep learning model.
+    Classifies a food image using the CLIP-based model from train_food101.py.
     Applies single-pass normalization, OOD / Unknown food thresholding,
     top 3 predictions extraction, and nutrition lookup.
     """

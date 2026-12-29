@@ -1,10 +1,13 @@
 aloo_gobi
+aloo_methi
 aloo_mutter
 aloo_paratha
+amritsari_kulcha
 anda_curry
 apple_pie
 baby_back_ribs
 baklava
+balushahi
 banana_chips
 beef_carpaccio
 beef_tartare
@@ -14,6 +17,7 @@ besan_laddu
 bhindi_masala
 bibimbap
 biryani
+boondi_laddu
 bread_pudding
 breakfast_burrito
 bruschetta
@@ -31,6 +35,7 @@ chicken_curry
 chicken_quesadilla
 chicken_wings
 chikki
+chivda
 chocolate_cake
 chocolate_mousse
 chole_bhature
@@ -72,6 +77,7 @@ grilled_cheese_sandwich
 grilled_salmon
 grilled_sandwich
 guacamole
+gujhia
 gulab_jamun
 gyoza
 hamburger
@@ -99,11 +105,15 @@ medu_vada
 misal_pav
 miso_soup
 modak
+moong_dal_halwa
+murukku
 mussels
 mysore_pak
 nachos
 navratan_korma
+neer_dosa
 omelette
+onion_pakoda
 onion_rings
 oysters
 pad_thai
@@ -115,6 +125,7 @@ pani_puri
 paniyaram
 panna_cotta
 papdi_chaat
+patrode
 pav_bhaji
 peking_duck
 phirni
