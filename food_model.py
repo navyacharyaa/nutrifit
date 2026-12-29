@@ -1,7 +1,7 @@
 import os
 import threading
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageOps
 
 # The server only needs to run the model, so it uses the small LiteRT runtime:
 # full TensorFlow does not fit comfortably in a 512 MB Render instance.
@@ -18,6 +18,10 @@ CLASSES_PATH = os.path.join(BASE_DIR, "food101_classes.txt")
 
 # Configurable Unknown / OOD Confidence Threshold
 CONFIDENCE_THRESHOLD = 0.40
+
+# Each photo is judged whole and zoomed in on the middle, and the results are
+# averaged. This helps when the food only fills part of a phone photo.
+VIEW_SCALES = (1.0, 0.8, 0.6)
 
 print("=" * 60)
 print("Loading NutriFit AI Model & Classes...")
@@ -238,6 +242,14 @@ NUTRITION_DB = {
 }
 
 
+def center_view(img, scale):
+    """Returns the middle of the image, keeping `scale` of each side."""
+    width, height = img.size
+    dx = int(width * (1 - scale) / 2)
+    dy = int(height * (1 - scale) / 2)
+    return img.crop((dx, dy, width - dx, height - dy))
+
+
 def format_food_name(food_str):
     """Converts snake_case food class names to Title Case."""
     if not food_str:
@@ -268,23 +280,21 @@ def predict_food(image_file):
     if len(FOOD_CLASSES) == 0:
         raise RuntimeError("Food Classes are not available.")
 
-    # 1. Load & RGB conversion
-    pil_img = Image.open(image_file).convert("RGB")
+    # 1. Load, turn upright (phones store rotation as a tag) & RGB conversion
+    pil_img = ImageOps.exif_transpose(Image.open(image_file)).convert("RGB")
     orig_size = pil_img.size
 
-    # 2. Resize to 224x224
-    pil_img_resized = pil_img.resize((224, 224))
-    img_array = np.array(pil_img_resized, dtype=np.float32)
+    # 2. Resize each view to 224x224 and scale pixels to [0, 1], matching how
+    # the model was trained (see train_food101.py).
+    views = [
+        np.array(center_view(pil_img, scale).resize((224, 224)), dtype=np.float32) / 255.0
+        for scale in VIEW_SCALES
+    ]
 
-    # 3. Scale pixels to [0, 1], matching how the model was trained
-    # (see train_food101.py).
-    img_array /= 255.0
-    img_batch = np.expand_dims(img_array, axis=0)
+    # 3. Predict probabilities for every class, averaged over the views
+    predictions = np.mean([run_model(view[np.newaxis]) for view in views], axis=0)
 
-    # 4. Predict probabilities across 101 classes
-    predictions = run_model(img_batch)
-
-    # 5. Top 3 predictions
+    # 4. Pick the most likely class
     top_indices = np.argsort(predictions)[-3:][::-1]
     predicted_index = int(top_indices[0])
     max_prob = float(predictions[predicted_index])
@@ -316,7 +326,7 @@ def predict_food(image_file):
     print("NUTRIFIT AI PREDICTION LOG")
     print("=" * 60)
     print(f"Received Image Size: {orig_size}")
-    print(f"Model Input Shape:   {img_batch.shape}")
+    print(f"Views Averaged:      {len(views)}")
     print(f"Predicted Index:     {predicted_index}")
     print(f"Predicted Raw Class: {predicted_food_raw}")
     print(f"Confidence:          {confidence_pct:.2f}%")
