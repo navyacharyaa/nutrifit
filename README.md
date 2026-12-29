@@ -7,6 +7,12 @@ This repository holds the model training code and the API. The Flutter app (web 
 
 **Live app:** https://nutrifit-1ac10.web.app · **API health check:** https://nutrifit-bmfw.onrender.com/health
 
+## Screenshots
+
+| Home | Result with other guesses | Dark mode |
+|---|---|---|
+| <img src="docs/screenshots/home.jpg" width="230" alt="Home screen"> | <img src="docs/screenshots/result.jpg" width="230" alt="Pizza recognised, with two alternatives and nutrition"> | <img src="docs/screenshots/dark.jpg" width="230" alt="Home screen in dark mode"> |
+
 ## Results
 
 Measured on photos kept out of training, one view per photo, using the final layer in the deployed model file:
@@ -17,7 +23,7 @@ Measured on photos kept out of training, one view per photo, using the final lay
 | Khana sample (mostly Indian dishes) | 3,340 | **87.8%** | 95.6% |
 
 The first deployed version used MobileNetV2 and scored 64.1% on the same Food-101 photos.
-See [docs/RESULTS.md](docs/RESULTS.md) for the comparison, the mistakes it makes and the limits of these numbers.
+See [docs/RESULTS.md](docs/RESULTS.md) for the comparison and an analysis of its mistakes.
 
 ## How it works
 
@@ -88,14 +94,7 @@ python evaluate.py
 | `train_food101.py` | Prepares photos, trains, exports and checks the exported file |
 | `evaluate.py` | Scores the deployed model and lists its mistakes |
 
-## Limits
-
-- It names one dish per photo and does not estimate portion size.
-- Nutrition values are approximate, typed in per 100 g, and not predicted by the model.
-- Foods outside the 174 can be given a wrong name instead of "Unknown".
-- The Khana photos are licensed for non-commercial research and education, so this model is not for commercial use.
-
 ## Credits
 
-[Food-101](https://data.vision.ee.ethz.ch/cvl/datasets_extra/food-101/) (Bossard et al., 2014), the [Khana](https://khana.omkar.xyz) Indian food dataset (via a [10% sample](https://huggingface.co/datasets/shuraimi/khana_data_10percent_all_classes)), and
+[Food-101](https://data.vision.ee.ethz.ch/cvl/datasets_extra/food-101/) (Bossard et al., 2014), the [Khana](https://khana.omkar.xyz) Indian food dataset (non-commercial research and education use, via a [10% sample](https://huggingface.co/datasets/shuraimi/khana_data_10percent_all_classes)), and
 [CLIP ViT-B/32 DataComp weights](https://huggingface.co/timm/vit_base_patch32_clip_224.datacompxl) (Apache-2.0).

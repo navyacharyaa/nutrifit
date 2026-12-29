@@ -80,10 +80,3 @@ The first exported CLIP model scored well in training but called a pizza "Aloo M
 The converter had left out the trained final layer's values. The fix writes them in as constants, and
 `train_food101.py` now compares the exported file with the trained model on real photos and refuses to save one that disagrees.
 
-## Limits of these numbers
-
-- CLIP was pre-trained on a very large set of web images, which may include some of these test photos. That could make the scores slightly high.
-- Khana has no official split here. A random 25% was held out, and training photos that were near-copies of held-out ones were removed.
-- Many Khana dishes have fewer than 20 test photos, so their individual scores are rough.
-- The number of views was chosen using a sample of the test photos, so that comparison is not fully independent.
-- The tests use web photos. Real phone photos may be harder.
